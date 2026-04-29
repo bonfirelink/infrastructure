@@ -1,0 +1,32 @@
+---
+# Run once per host: bring up postgres, run migrations, then the rest.
+# Idempotent — Django migrate is a no-op on subsequent runs.
+
+- name: Start postgres container
+  command:
+    cmd: docker compose up -d postgres
+    chdir: "{{ funkwhale_install_path }}"
+  changed_when: false
+
+- name: Wait for postgres to accept connections
+  command:
+    cmd: docker compose exec -T postgres pg_isready -U {{ funkwhale_db_user }}
+    chdir: "{{ funkwhale_install_path }}"
+  register: funkwhale_pg_ready_check
+  retries: 30
+  delay: 2
+  until: funkwhale_pg_ready_check.rc == 0
+  changed_when: false
+
+- name: Run funkwhale database migrations
+  command:
+    cmd: docker compose run --rm api funkwhale-manage migrate --noinput
+    chdir: "{{ funkwhale_install_path }}"
+  register: funkwhale_migrate_result
+  changed_when: "'Applying' in funkwhale_migrate_result.stdout"
+
+- name: Bring the rest of the stack up
+  command:
+    cmd: docker compose up -d --remove-orphans
+    chdir: "{{ funkwhale_install_path }}"
+  changed_when: false

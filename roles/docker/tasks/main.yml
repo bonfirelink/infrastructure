@@ -1,0 +1,58 @@
+---
+- name: Install apt prerequisites for docker
+  apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+    state: present
+    update_cache: true
+
+- name: Ensure /etc/apt/keyrings exists
+  file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+    owner: root
+    group: root
+
+- name: Download docker apt gpg key
+  get_url:
+    url: "{{ docker_apt_gpg_url }}"
+    dest: "{{ docker_apt_keyring }}.asc"
+    mode: "0644"
+    force: false
+
+- name: Dearmor docker apt gpg key
+  command:
+    cmd: "gpg --batch --yes --dearmor -o {{ docker_apt_keyring }} {{ docker_apt_keyring }}.asc"
+    creates: "{{ docker_apt_keyring }}"
+
+- name: Add docker apt repository
+  apt_repository:
+    repo: >-
+      deb [arch={{ docker_apt_arch }} signed-by={{ docker_apt_keyring }}]
+      {{ docker_apt_repo_url }} {{ docker_apt_release }} stable
+    filename: docker
+    state: present
+    update_cache: true
+
+- name: Install docker engine and compose plugin
+  apt:
+    name: "{{ docker_packages }}"
+    state: present
+    update_cache: true
+
+- name: Ensure docker service is running
+  service:
+    name: Docker
+    state: "{{ docker_service_state }}"
+    enabled: "{{ docker_service_enabled }}"
+
+- name: Add users to docker group
+  user:
+    name: "{{ item }}"
+    groups: docker
+    append: true
+  loop: "{{ docker_group_users }}"
+  when: docker_group_users | length > 0

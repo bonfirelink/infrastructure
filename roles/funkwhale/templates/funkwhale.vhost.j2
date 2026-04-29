@@ -1,0 +1,84 @@
+{# Host nginx vhost for Funkwhale.
+   Terminates TLS, forwards everything to the front (or anubis) container
+   which already does the in-stack routing. #}
+# Managed by Ansible — do not edit by hand.
+
+upstream funkwhale_upstream {
+    server {{ funkwhale_api_ip }}:{{ funkwhale_api_port }};
+}
+
+# HTTP → HTTPS (Let's Encrypt's standalone challenge stops nginx, so
+# /.well-known/acme-challenge/ doesn't need to be served by us, but we
+# leave the location block here for renewals if you switch to webroot).
+server {
+    listen      80;
+    listen [::]:80;
+    server_name {{ funkwhale_hostname }};
+
+    location /.well-known/acme-challenge/ {
+        allow all;
+        root /var/www/html;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen      443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name {{ funkwhale_hostname }};
+
+    ssl_certificate     /etc/letsencrypt/live/{{ funkwhale_hostname }}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{ funkwhale_hostname }}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers on;
+    ssl_session_cache   shared:SSL:10m;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # Big uploads (FLAC/WAV sets up to ~4h).
+    client_max_body_size {{ funkwhale_nginx_max_body_size }};
+    # Stream the request body straight through instead of spooling 5 GiB
+    # to the host's disk.
+    proxy_request_buffering off;
+    proxy_buffering         off;
+    # Long-running uploads/imports.
+    proxy_connect_timeout   60s;
+    proxy_send_timeout      900s;
+    proxy_read_timeout      900s;
+    send_timeout            900s;
+
+    charset utf-8;
+
+    gzip on;
+    gzip_comp_level 5;
+    gzip_min_length 256;
+    gzip_proxied    any;
+    gzip_vary       on;
+    gzip_types
+        application/javascript
+        application/json
+        application/vnd.geo+json
+        application/vnd.ms-fontobject
+        application/x-font-ttf
+        application/x-web-app-manifest+json
+        font/opentype
+        image/bmp
+        image/svg+xml
+        image/x-icon
+        text/cache-manifest
+        text/css
+        text/plain
+        text/vcard
+        text/vnd.rim.location.xloc
+        text/vtt
+        text/x-component
+        text/x-cross-domain-policy;
+
+    location / {
+        include /etc/nginx/funkwhale_proxy.conf;
+        proxy_pass http://funkwhale_upstream;
+    }
+}

@@ -12,8 +12,15 @@ Make sure to have the following software installed in your machine before contin
 To configure a VM, run a playbook from the `playbooks/` directory. For example, you can configure the web server with:
 
 ```sh
-ansible-playbook playbooks/web.yaml
+ansible-playbook playbooks/web.yml
 ```
+
+Other playbooks:
+
+- `playbooks/web.yml` — landing site, notadao, tv (RTMP/HLS).
+- `playbooks/matrix.yml` — Matrix/Synapse + Discord bridge.
+- `playbooks/funkwhale.yml` — Funkwhale audio pod (see
+  [`roles/funkwhale/README.md`](roles/funkwhale/README.md)).
 
 SSH keys will be deployed on the first run, but the first run most be done as `root`. To do so, add the next flags to the `ansible-playbook` command:
 

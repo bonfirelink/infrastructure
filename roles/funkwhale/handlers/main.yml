@@ -1,0 +1,19 @@
+---
+- name: Reload nginx
+  service:
+    name: Nginx
+    state: reloaded
+
+- name: Restart funkwhale
+  command:
+    cmd: docker compose restart
+    chdir: "{{ funkwhale_install_path }}"
+
+- name: Recreate funkwhale stack
+  command:
+    cmd: docker compose up -d --remove-orphans
+    chdir: "{{ funkwhale_install_path }}"
+
+- name: Reload systemd
+  systemd:
+    daemon_reload: true

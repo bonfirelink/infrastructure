@@ -1,0 +1,75 @@
+---
+# Funkwhale instance for music.bonfire.link.
+#
+# Deployment model:
+#   host nginx (TLS, big bodies)
+#     └─> [optional Anubis bot-protection]
+#           └─> Funkwhale `front` container (in compose stack)
+#                 └─> api / celery / postgres / redis (in compose stack)
+#
+# Audio storage: S3-compatible object storage (Storj gateway by default),
+# served directly to clients via signed URLs (PROXY_MEDIA=false).
+#
+# Secrets MUST come from Ansible Vault. The values shown below are
+# *names* of variables you should override in a vaulted file (or
+# inline with `!vault`). Nothing sensitive is committed here.
+#
+# Suggested vault layout (NOT committed):
+#   group_vars/funkwhaleservers/vault.yml   # encrypted
+# containing at least:
+#   funkwhale_django_secret_key:        "..."
+#   funkwhale_db_password:              "..."
+#   funkwhale_aws_access_key_id:        "..."
+#   funkwhale_aws_secret_access_key:    "..."
+#   funkwhale_aws_storage_bucket_name:  "bonfire-funkwhale"
+#   funkwhale_email_config:             "smtp+tls://user:pass@host:587"
+
+- name: Deploy Funkwhale audio pod
+  hosts: funkwhaleservers
+  become: true
+  roles:
+    - common
+    - fail2ban
+    - certbot
+    - nginx
+    - docker
+    - funkwhale
+  vars:
+    # ---- common / firewall ----
+    # Funkwhale is reachable on 443 only (the front container is bound
+    # to 127.0.0.1 inside the host).
+    allowed_ports: []
+
+    # ---- TLS ----
+    certbot_certs:
+      - domains:
+          - "{{ funkwhale_hostname }}"
+
+    # ---- nginx base ----
+    # Bigger upstream proxy buffers help with large API responses
+    # (library listings, federated fetches). Vhost-level overrides for
+    # body size etc. live in the funkwhale role's templates.
+    nginx_conf_client_max_body_size: "{{ funkwhale_nginx_max_body_size }}"
+
+    # ---- funkwhale (override defaults from roles/funkwhale/defaults/main.yml) ----
+    funkwhale_hostname: "music.bonfire.link"
+    funkwhale_protocol: "https"
+
+    # Public + federated, as discussed.
+    funkwhale_registration_enabled: true
+    funkwhale_federation_enabled: true
+    funkwhale_email_verification_enforce: true
+
+    # FLAC/WAV up to ~4h sets.
+    funkwhale_nginx_max_body_size: "5G"
+
+    # Storj direct streaming.
+    funkwhale_storage_backend: "s3"
+    funkwhale_aws_s3_endpoint_url: "https://gateway.storjshare.io"
+    funkwhale_aws_location: "music"
+    funkwhale_proxy_media: false
+    funkwhale_aws_querystring_auth: true
+
+    # Optional add-ons live in their own PRs:
+    #   feat/funkwhale-anubis  — funkwhale_with_anubis: true
+    #   feat/funkwhale-backup  — funkwhale_backup_enabled: true
