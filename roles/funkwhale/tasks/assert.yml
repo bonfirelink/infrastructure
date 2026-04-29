@@ -48,3 +48,17 @@
     - funkwhale_registration_enabled | bool
     - funkwhale_email_config.startswith('consolemail') or
       funkwhale_email_config.startswith('dummymail')
+
+- name: Validate backup config
+  assert:
+    that:
+      - funkwhale_backup_access_key_id | length > 0
+      - funkwhale_backup_secret_access_key | length > 0
+      - funkwhale_backup_endpoint_url | length > 0
+      - (funkwhale_backup_bucket | length > 0) or
+        (funkwhale_aws_storage_bucket_name | length > 0)
+    fail_msg: >
+      Backup is enabled but no S3 credentials/bucket are available.
+      Either set funkwhale_backup_* explicitly or rely on the media
+      bucket (funkwhale_aws_*).
+  when: funkwhale_backup_enabled | bool

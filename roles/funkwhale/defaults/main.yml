@@ -92,4 +92,16 @@ funkwhale_default_from_email: "Funkwhale <noreply@{{ funkwhale_hostname }}>"
 
 # ---- optional add-ons (toggled by their own PRs) ----
 # - Bot protection (Anubis) is added by the feat/funkwhale-anubis PR.
-# - Nightly backups to S3 are added by the feat/funkwhale-backup PR.
+
+# ---- backups ----
+# Nightly pg_dump uploaded to S3-compatible storage (defaults to the
+# media bucket with a "backups/" prefix; override to use a separate
+# bucket if you prefer isolation).
+funkwhale_backup_enabled: false
+funkwhale_backup_schedule: "*-*-* 03:30:00"   # systemd OnCalendar
+funkwhale_backup_retention_days: 30
+funkwhale_backup_bucket: ""                   # blank → reuse media bucket
+funkwhale_backup_prefix: "backups/postgres"
+funkwhale_backup_endpoint_url: "{{ funkwhale_aws_s3_endpoint_url }}"
+funkwhale_backup_access_key_id: "{{ funkwhale_aws_access_key_id }}"
+funkwhale_backup_secret_access_key: "{{ funkwhale_aws_secret_access_key }}"

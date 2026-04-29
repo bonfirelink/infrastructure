@@ -17,11 +17,9 @@ The role does **not** install Docker, nginx or Let's Encrypt — those
 come from `roles/docker`, `roles/nginx` and `roles/certbot`. See
 `playbooks/funkwhale.yml` for the wiring.
 
-Two optional add-ons live in follow-up PRs and are intentionally
-**not** part of this core role:
+One optional add-on lives in a follow-up PR:
 
 - **Bot protection (Anubis)** — added by `feat/funkwhale-anubis`.
-- **Nightly pg_dump backups to S3** — added by `feat/funkwhale-backup`.
 
 ## Required variables (override via vault)
 
@@ -50,6 +48,9 @@ The role's `assert.yml` will fail loudly if you leave the placeholder
 | `funkwhale_aws_s3_endpoint_url` | `https://gateway.storjshare.io` | Storj global gateway. |
 | `funkwhale_proxy_media` | `false` | Direct streaming from Storj. |
 | `funkwhale_aws_querystring_auth` | `true` | Sign URLs (paired with `proxy_media=false`). |
+| `funkwhale_backup_enabled` | `false` | Nightly pg_dump → S3. |
+| `funkwhale_backup_retention_days` | `30` | Object lifetime. |
+| `funkwhale_backup_schedule` | `*-*-* 03:30:00` | systemd `OnCalendar` spec. |
 
 ## Storj setup checklist
 
@@ -79,6 +80,40 @@ Then log in at `https://music.bonfire.link/`, open the admin section,
 and configure: instance name/short description, default upload quota
 (per user, MB), allowed registration policy, and federation
 preferences.
+
+## Backups
+
+When `funkwhale_backup_enabled: true`, the role installs `awscli`
+and a `systemd` timer that runs nightly. The timer streams
+`pg_dump | gzip` directly to S3-compatible storage with the
+configured endpoint, then prunes objects older than
+`funkwhale_backup_retention_days` under the host's prefix.
+
+Dumps live at
+`s3://<bucket>/<prefix>/<funkwhale_hostname>/funkwhale-<UTC>.sql.gz`.
+If `funkwhale_backup_bucket` is empty the role reuses the media
+bucket (`funkwhale_aws_storage_bucket_name`) under the
+`backups/postgres/` prefix.
+
+Manual run:
+
+```sh
+sudo systemctl start funkwhale-backup.service
+sudo journalctl -u funkwhale-backup.service --since '5 min ago'
+```
+
+Restore into a throwaway container or the live DB (be sure the
+stack is stopped first):
+
+```sh
+cd /srv/funkwhale
+docker compose stop api celeryworker celerybeat front
+aws --endpoint-url "$AWS_S3_ENDPOINT_URL" \
+    s3 cp s3://<bucket>/<prefix>/<host>/funkwhale-<UTC>.sql.gz - \
+  | gunzip \
+  | docker compose exec -T postgres psql -U funkwhale funkwhale
+docker compose up -d
+```
 
 ## Operational notes
 

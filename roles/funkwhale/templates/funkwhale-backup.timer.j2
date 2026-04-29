@@ -1,0 +1,11 @@
+[Unit]
+Description=Funkwhale nightly database backup timer
+
+[Timer]
+OnCalendar={{ funkwhale_backup_schedule }}
+Persistent=true
+RandomizedDelaySec=15min
+Unit=funkwhale-backup.service
+
+[Install]
+WantedBy=timers.target

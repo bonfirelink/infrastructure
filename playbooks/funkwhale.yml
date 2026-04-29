@@ -70,6 +70,9 @@
     funkwhale_proxy_media: false
     funkwhale_aws_querystring_auth: true
 
-    # Optional add-ons live in their own PRs:
-    #   feat/funkwhale-anubis  — funkwhale_with_anubis: true
-    #   feat/funkwhale-backup  — funkwhale_backup_enabled: true
+    # Anubis bot-protection still lives in feat/funkwhale-anubis.
+
+    # Nightly pg_dump → Storj. Enable once SMTP + Storj creds are in
+    # place; defaults to the same bucket under backups/postgres/<host>/.
+    funkwhale_backup_enabled: false
+    funkwhale_backup_retention_days: 30

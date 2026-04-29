@@ -17,3 +17,8 @@
 - name: Bootstrap funkwhale (db, migrate, bring stack up)
   import_tasks: bootstrap.yml
   tags: [funkwhale, bootstrap]
+
+- name: Configure nightly pg_dump backups when enabled
+  import_tasks: backup.yml
+  when: funkwhale_backup_enabled | bool
+  tags: [funkwhale, backup]
