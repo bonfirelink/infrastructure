@@ -6,55 +6,73 @@ on:  # yamllint disable-line rule:truthy
     branches:
       - master
   pull_request:
-    branches:
-      - master
-
-env:
-  # Required for reproducible venv path
-  PIPENV_VENV_IN_PROJECT: 1
 
 jobs:
-  setup:
-    runs-on: ubuntu-18.04
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions/cache@v1
-        id: cache
-        with:
-          path: .venv
-          key: ${{ runner.os }}-pipenv-${{ hashFiles('Pipfile.lock') }}
-      - name: Set up Python 3.7
-        if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-python@v1
-        with:
-          python-version: 3.7
-      - name: Install pipenv
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          pip install --upgrade pip
-          pip install pipenv
-      - name: Install dependencies
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          pipenv run -- make setup
-
   lint:
-    needs: setup
-    runs-on: ubuntu-18.04
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/cache@v1
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          path: .venv
-          key: ${{ runner.os }}-pipenv-${{ hashFiles('Pipfile.lock') }}
-      - name: Set up Python 3.7
-        uses: actions/setup-python@v1
-        with:
-          python-version: 3.7
-      - name: Set up pipenv
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install linters
         run: |
-          pip install --upgrade pip
-          pip install pipenv
-      - name: Run linters
+          python -m pip install --upgrade pip
+          pip install 'ansible-core>=2.16,<2.21' \
+                      'ansible-lint>=24,<27' \
+                      'yamllint>=1.35'
+
+      # The repo's ansible.cfg points at .vault_pass.txt, which is
+      # gitignored and absent in CI. ansible-playbook --syntax-check
+      # never decrypts vault scalars (it only parses YAML), but it
+      # does insist the configured password file exists. A non-empty
+      # dummy file unblocks parse without ever exposing real secrets.
+      - name: Provide dummy vault password (CI-only, never decrypts)
+        run: echo "ci-dummy-not-a-real-password" > .vault_pass.txt
+
+      # 1. YAML syntax + style across the whole tree.
+      - name: yamllint
+        run: yamllint -c .yamllint.yaml .
+
+      # 2. ansible-lint (safety profile, pinned in .ansible-lint).
+      #    Linted as standalone roles, not via playbooks, because
+      #    playbook linting transitively pulls in legacy roles whose
+      #    pre-existing debt is tracked separately and is not
+      #    actionable here. New roles must pass safety from day one;
+      #    add their paths to ACTIVE_ROLES below as they land.
+      - name: ansible-lint (active roles, profile=safety)
         run: |
-          pipenv run -- make lint
+          set -euo pipefail
+          ACTIVE_ROLES="roles/docker roles/funkwhale"
+          present=()
+          for r in $ACTIVE_ROLES; do
+            if [ -d "$r" ]; then
+              present+=("$r")
+            else
+              echo "::notice::$r not present in this checkout, skipping"
+            fi
+          done
+          if [ ${#present[@]} -gt 0 ]; then
+            ansible-lint "${present[@]}"
+          else
+            echo "No active roles present in this checkout."
+          fi
+
+      # 3. Structural validity for every playbook in the repo.
+      #    Catches missing inventory groups, bad role refs, vars-
+      #    block typos, etc. — independent of style.
+      - name: ansible-playbook --syntax-check
+        run: |
+          set -euo pipefail
+          fail=0
+          for pb in playbooks/*.yml; do
+            echo "::group::$pb"
+            ansible-playbook --syntax-check -i hosts/prod "$pb" \
+              || fail=1
+            echo "::endgroup::"
+          done
+          exit "$fail"

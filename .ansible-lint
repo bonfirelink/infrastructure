@@ -1,0 +1,32 @@
+---
+# https://ansible.readthedocs.io/projects/lint/configuring/
+#
+# Profile ladder (each level extends the previous one):
+#   min      — content can be loaded
+#   basic    — common coding issues, naming, key order
+#   moderate — extra readability rules
+#   safety   — avoids `latest:`, risky shell pipes, risky file perms
+#   shared   — Galaxy publishing rules (meta-*, no-handler, …)
+#   production — Ansible Automation Platform certification level
+#                (forces FQCN: `ansible.builtin.copy`, etc.)
+#
+# `safety` is the right target for a private deployment repo. Once
+# the legacy roles are cleaned up we can revisit `production`.
+profile: safety
+
+exclude_paths:
+  - .git
+  - .github
+  - .pi
+  - .vagrant
+  - .venv
+  - collections
+
+# CI invokes ansible-lint with explicit targets (see
+# .github/workflows/linting.yml). exclude_paths above is a
+# belt-and-braces fallback for `make lint` and ad-hoc local runs;
+# it is a known ansible-lint limitation that exclude_paths does
+# not always block transitive role discovery, so explicit targets
+# are the authoritative gate.
+
+skip_list: []
