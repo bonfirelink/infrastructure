@@ -1,0 +1,61 @@
+---
+# Optional nightly pg_dump → S3-compatible storage (Storj by default).
+#
+# Uses awscli (apt) with --endpoint-url so it works against any
+# S3-compatible gateway. Old dumps are pruned after
+# funkwhale_backup_retention_days.
+
+- name: Install awscli for backup uploads
+  apt:
+    name: Awscli
+    state: present
+    update_cache: true
+
+- name: Ensure backup script directory exists
+  file:
+    path: "{{ funkwhale_install_path }}/bin"
+    state: directory
+    owner: "{{ funkwhale_user }}"
+    group: "{{ funkwhale_user }}"
+    mode: "0755"
+
+- name: Install backup script
+  template:
+    src: funkwhale-backup.sh.j2
+    dest: "{{ funkwhale_install_path }}/bin/funkwhale-backup.sh"
+    owner: "{{ funkwhale_user }}"
+    group: "{{ funkwhale_user }}"
+    mode: "0750"
+
+- name: Install backup credentials env file (mode 0600)
+  template:
+    src: funkwhale-backup.env.j2
+    dest: "{{ funkwhale_install_path }}/bin/funkwhale-backup.env"
+    owner: "{{ funkwhale_user }}"
+    group: "{{ funkwhale_user }}"
+    mode: "0600"
+
+- name: Install systemd service unit
+  template:
+    src: funkwhale-backup.service.j2
+    dest: /etc/systemd/system/funkwhale-backup.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload systemd
+
+- name: Install systemd timer unit
+  template:
+    src: funkwhale-backup.timer.j2
+    dest: /etc/systemd/system/funkwhale-backup.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload systemd
+
+- name: Enable and start funkwhale-backup.timer
+  systemd:
+    name: Funkwhale-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true

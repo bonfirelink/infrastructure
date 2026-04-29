@@ -1,0 +1,26 @@
+---
+# Docker Engine + Compose plugin installation.
+#
+# Uses Docker's official apt repo so you get current versions of both the
+# engine and the `docker compose` plugin (the v2 plugin, invoked as
+# `docker compose`, not the legacy `docker-compose` script).
+
+docker_apt_arch: "{{ 'amd64' if ansible_architecture == 'x86_64' else ansible_architecture }}"
+docker_apt_release: "{{ ansible_distribution_release | default('bookworm') }}"
+docker_apt_repo_url: "https://download.docker.com/linux/{{ ansible_distribution | lower }}"
+docker_apt_gpg_url: "https://download.docker.com/linux/{{ ansible_distribution | lower }}/gpg"
+docker_apt_keyring: /etc/apt/keyrings/docker.gpg
+
+docker_packages:
+  - docker-ce
+  - docker-ce-cli
+  - containerd.io
+  - docker-buildx-plugin
+  - docker-compose-plugin
+
+# Users to add to the `docker` group (so they can run docker without sudo).
+# Defaults to no extra users; the funkwhale role adds its own service user.
+docker_group_users: []
+
+docker_service_state: started
+docker_service_enabled: true

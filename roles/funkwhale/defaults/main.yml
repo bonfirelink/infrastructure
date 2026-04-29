@@ -1,0 +1,107 @@
+---
+# =====================================================================
+# Funkwhale role — defaults
+#
+# Everything here is meant to be overridden from your playbook or
+# inventory. Secrets (DB password, Django key, S3 credentials, SMTP,
+# etc.) MUST come from Ansible Vault — this file ships no real values.
+#
+# This role deploys Funkwhale via the upstream Docker Compose template,
+# fronts it with the host's nginx (managed by roles/nginx), and
+# optionally enables Anubis bot-protection and nightly pg_dump backups
+# to S3-compatible object storage (e.g. Storj).
+# =====================================================================
+
+# ---- versions ----
+funkwhale_version: "2.0.1"
+
+# ---- hostnames / URLs ----
+funkwhale_hostname: "music.bonfire.link"
+funkwhale_protocol: "https"
+
+# ---- system layout ----
+funkwhale_user: funkwhale
+funkwhale_install_path: /srv/funkwhale
+funkwhale_data_path: "{{ funkwhale_install_path }}/data"
+# Local "MEDIA_ROOT" is still required even when using S3 — Funkwhale
+# uses it for transient files. Keep it on local disk.
+funkwhale_media_root: "{{ funkwhale_data_path }}/media"
+funkwhale_static_root: "{{ funkwhale_data_path }}/static"
+funkwhale_music_directory_path: "{{ funkwhale_data_path }}/music"
+
+# Bind the front container to localhost only — the host nginx talks to it.
+funkwhale_api_ip: "127.0.0.1"
+funkwhale_api_port: 5000
+
+# ---- Funkwhale tunables ----
+# Number of gunicorn web workers (CPU-bound).
+funkwhale_web_workers: 4
+# Celery worker concurrency: 0 = one process per CPU. Bump if imports lag.
+funkwhale_celery_concurrency: 0
+funkwhale_loglevel: "info"
+
+# ---- registration / federation ----
+# You asked for public + federated. Toggle here to lock down later.
+funkwhale_registration_enabled: true
+funkwhale_federation_enabled: true
+funkwhale_email_verification_enforce: true
+funkwhale_username_blacklist: "test,funkwhale,admin,root,support,abuse,postmaster,webmaster"
+
+# ---- uploads ----
+# 4h FLAC stereo at 44.1k/16 ≈ 1.5 GiB; at 48k/24 a single-file WAV can
+# blow past 4 GiB. Default headroom = 5 GiB; bump if needed.
+funkwhale_nginx_max_body_size: "5G"
+
+# ---- secrets (override via vault) ----
+funkwhale_django_secret_key: "CHANGE_ME_via_ansible_vault"
+funkwhale_db_password: "CHANGE_ME_via_ansible_vault"
+
+# ---- database (in-compose postgres) ----
+funkwhale_db_user: funkwhale
+funkwhale_db_name: funkwhale
+funkwhale_postgres_image: "postgres:15-alpine"
+funkwhale_redis_image: "redis:7-alpine"
+
+# ---- object storage (Storj S3 gateway by default) ----
+# Set to "local" to skip S3 entirely (then audio sits on the VPS disk).
+funkwhale_storage_backend: "s3"          # "s3" | "local"
+
+funkwhale_aws_access_key_id: ""          # vault
+funkwhale_aws_secret_access_key: ""      # vault
+funkwhale_aws_storage_bucket_name: ""    # e.g. "bonfire-funkwhale"
+funkwhale_aws_s3_endpoint_url: "https://gateway.storjshare.io"
+funkwhale_aws_s3_region_name: ""         # Storj ignores this; leave blank
+funkwhale_aws_location: "music"          # bucket sub-path for media
+
+# Direct streaming from Storj using signed URLs (your preference).
+# - PROXY_MEDIA=false  → clients fetch audio directly from the gateway
+# - AWS_QUERYSTRING_AUTH=true → URLs are signed and expire
+# This combo means the bucket itself can stay private (no public-read
+# policy) and your VPS bandwidth is not used for streaming.
+funkwhale_proxy_media: false
+funkwhale_aws_querystring_auth: true
+funkwhale_aws_querystring_expire: 3600
+# Optional: point at a CDN/custom domain in front of the bucket.
+funkwhale_aws_s3_custom_domain: ""
+
+# ---- email ----
+# Funkwhale needs SMTP for invites, password resets and verification.
+# Default is consolemail:// (no real delivery) — override in vault.
+funkwhale_email_config: "consolemail://"
+funkwhale_default_from_email: "Funkwhale <noreply@{{ funkwhale_hostname }}>"
+
+# ---- optional add-ons (toggled by their own PRs) ----
+# - Bot protection (Anubis) is added by the feat/funkwhale-anubis PR.
+
+# ---- backups ----
+# Nightly pg_dump uploaded to S3-compatible storage (defaults to the
+# media bucket with a "backups/" prefix; override to use a separate
+# bucket if you prefer isolation).
+funkwhale_backup_enabled: false
+funkwhale_backup_schedule: "*-*-* 03:30:00"   # systemd OnCalendar
+funkwhale_backup_retention_days: 30
+funkwhale_backup_bucket: ""                   # blank → reuse media bucket
+funkwhale_backup_prefix: "backups/postgres"
+funkwhale_backup_endpoint_url: "{{ funkwhale_aws_s3_endpoint_url }}"
+funkwhale_backup_access_key_id: "{{ funkwhale_aws_access_key_id }}"
+funkwhale_backup_secret_access_key: "{{ funkwhale_aws_secret_access_key }}"

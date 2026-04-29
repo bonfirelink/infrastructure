@@ -1,0 +1,11 @@
+[Unit]
+Description=Funkwhale nightly database backup → S3
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile={{ funkwhale_install_path }}/bin/funkwhale-backup.env
+ExecStart={{ funkwhale_install_path }}/bin/funkwhale-backup.sh
+SyslogIdentifier=funkwhale-backup

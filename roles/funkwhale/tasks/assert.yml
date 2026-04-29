@@ -1,0 +1,64 @@
+---
+- name: Validate funkwhale_storage_backend
+  assert:
+    that:
+      - funkwhale_storage_backend in ["s3", "local"]
+    fail_msg: "funkwhale_storage_backend must be 's3' or 'local'"
+
+- name: Validate that DJANGO_SECRET_KEY has been overridden
+  assert:
+    that:
+      - funkwhale_django_secret_key is defined
+      - funkwhale_django_secret_key | length > 16
+      - funkwhale_django_secret_key != "CHANGE_ME_via_ansible_vault"
+    fail_msg: >
+      funkwhale_django_secret_key must be set (use ansible-vault).
+      Generate one with: openssl rand -base64 45
+
+- name: Validate that DB password has been overridden
+  assert:
+    that:
+      - funkwhale_db_password is defined
+      - funkwhale_db_password | length > 8
+      - funkwhale_db_password != "CHANGE_ME_via_ansible_vault"
+    fail_msg: "funkwhale_db_password must be set via ansible-vault"
+
+- name: Validate S3 credentials when storage backend is s3
+  assert:
+    that:
+      - funkwhale_aws_access_key_id | length > 0
+      - funkwhale_aws_secret_access_key | length > 0
+      - funkwhale_aws_storage_bucket_name | length > 0
+      - funkwhale_aws_s3_endpoint_url | length > 0
+    fail_msg: >
+      S3 storage selected but credentials/bucket/endpoint are missing.
+      Set funkwhale_aws_access_key_id, funkwhale_aws_secret_access_key,
+      funkwhale_aws_storage_bucket_name and funkwhale_aws_s3_endpoint_url
+      (vault the secrets).
+  when: funkwhale_storage_backend == "s3"
+
+- name: Warn when registration is enabled without real SMTP
+  debug:
+    msg: >
+      WARNING: funkwhale_registration_enabled is true but
+      funkwhale_email_config is the console backend. New users will
+      not receive verification e-mails. Set funkwhale_email_config to
+      an smtp+tls://... URL via vault.
+  when:
+    - funkwhale_registration_enabled | bool
+    - funkwhale_email_config.startswith('consolemail') or
+      funkwhale_email_config.startswith('dummymail')
+
+- name: Validate backup config
+  assert:
+    that:
+      - funkwhale_backup_access_key_id | length > 0
+      - funkwhale_backup_secret_access_key | length > 0
+      - funkwhale_backup_endpoint_url | length > 0
+      - (funkwhale_backup_bucket | length > 0) or
+        (funkwhale_aws_storage_bucket_name | length > 0)
+    fail_msg: >
+      Backup is enabled but no S3 credentials/bucket are available.
+      Either set funkwhale_backup_* explicitly or rely on the media
+      bucket (funkwhale_aws_*).
+  when: funkwhale_backup_enabled | bool

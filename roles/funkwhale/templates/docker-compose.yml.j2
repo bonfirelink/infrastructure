@@ -1,0 +1,80 @@
+{# Rendered docker-compose.yml. Based on the upstream 2.0.x template
+   (deploy/docker-compose.yml in the Funkwhale repo). #}
+# Managed by Ansible — do not edit by hand.
+version: '3'
+
+services:
+  postgres:
+    restart: unless-stopped
+    image: {{ funkwhale_postgres_image }}
+    env_file: .env
+    environment:
+      - POSTGRES_HOST_AUTH_METHOD=trust
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+
+  redis:
+    restart: unless-stopped
+    image: {{ funkwhale_redis_image }}
+    env_file: .env
+    volumes:
+      - ./data/redis:/data
+
+  celeryworker:
+    restart: unless-stopped
+    image: funkwhale/api:${FUNKWHALE_VERSION:-latest}
+    depends_on:
+      - postgres
+      - redis
+    env_file: .env
+    command:
+      - celery
+      - --app=funkwhale_api.taskapp
+      - worker
+      - --loglevel=INFO
+      - --concurrency=${CELERYD_CONCURRENCY-0}
+    environment:
+      - C_FORCE_ROOT=true
+    volumes:
+      - '${MUSIC_DIRECTORY_SERVE_PATH-/srv/funkwhale/data/music}:${MUSIC_DIRECTORY_PATH-/music}:ro'
+      - '${MEDIA_ROOT}:${MEDIA_ROOT}'
+
+  celerybeat:
+    restart: unless-stopped
+    image: funkwhale/api:${FUNKWHALE_VERSION:-latest}
+    depends_on:
+      - postgres
+      - redis
+    env_file: .env
+    command:
+      - celery
+      - --app=funkwhale_api.taskapp
+      - beat
+      - --loglevel=INFO
+
+  api:
+    restart: unless-stopped
+    image: funkwhale/api:${FUNKWHALE_VERSION:-latest}
+    depends_on:
+      - postgres
+      - redis
+    env_file: .env
+    volumes:
+      - '${MUSIC_DIRECTORY_SERVE_PATH-/srv/funkwhale/data/music}:${MUSIC_DIRECTORY_PATH-/music}:ro'
+      - '${MEDIA_ROOT}:${MEDIA_ROOT}'
+      - '${STATIC_ROOT}:${STATIC_ROOT}'
+
+  front:
+    restart: unless-stopped
+    image: funkwhale/front:${FUNKWHALE_VERSION:-latest}
+    depends_on:
+      - api
+    env_file: .env
+    environment:
+      - NGINX_MAX_BODY_SIZE=${NGINX_MAX_BODY_SIZE-100M}
+    volumes:
+      - '${MUSIC_DIRECTORY_SERVE_PATH-/srv/funkwhale/data/music}:${MUSIC_DIRECTORY_PATH-/music}:ro'
+      - '${MEDIA_ROOT}:${MEDIA_ROOT}:ro'
+      - '${STATIC_ROOT}:/usr/share/nginx/html/staticfiles:ro'
+    ports:
+      - '{{ funkwhale_api_ip }}:{{ funkwhale_api_port }}:8080'

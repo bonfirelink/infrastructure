@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Managed by Ansible — funkwhale nightly pg_dump → S3-compatible storage.
+#
+# Reads AWS_* + BACKUP_* from the env file the systemd unit loads.
+# Streams a gzipped pg_dump straight to s3 via aws-cli, then prunes
+# objects older than $RETENTION_DAYS under $BACKUP_PREFIX.
+set -Eeuo pipefail
+
+: "${AWS_ACCESS_KEY_ID:?missing}"
+: "${AWS_SECRET_ACCESS_KEY:?missing}"
+: "${AWS_S3_ENDPOINT_URL:?missing}"
+: "${BACKUP_BUCKET:?missing}"
+: "${BACKUP_PREFIX:?missing}"
+: "${RETENTION_DAYS:?missing}"
+: "${COMPOSE_PROJECT_DIR:?missing}"
+: "${DB_USER:?missing}"
+: "${DB_NAME:?missing}"
+: "${HOSTNAME_TAG:?missing}"
+
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+
+ts="$(date -u +%Y%m%dT%H%M%SZ)"
+key="${BACKUP_PREFIX%/}/${HOSTNAME_TAG}/funkwhale-${ts}.sql.gz"
+target="s3://${BACKUP_BUCKET}/${key}"
+
+echo "[funkwhale-backup] dumping ${DB_NAME} → ${target}"
+
+cd "${COMPOSE_PROJECT_DIR}"
+docker compose exec -T postgres \
+    pg_dump --clean --if-exists --no-owner --no-privileges \
+            -U "${DB_USER}" "${DB_NAME}" \
+  | gzip -9 \
+  | aws --endpoint-url "${AWS_S3_ENDPOINT_URL}" \
+        s3 cp - "${target}" \
+        --expected-size 5368709120
+
+echo "[funkwhale-backup] uploaded; pruning older than ${RETENTION_DAYS} days"
+
+# Prune. Storj's S3 gateway speaks ListObjectsV2; aws s3api works fine.
+cutoff_epoch="$(date -u -d "-${RETENTION_DAYS} days" +%s)"
+aws --endpoint-url "${AWS_S3_ENDPOINT_URL}" \
+    s3api list-objects-v2 \
+    --bucket "${BACKUP_BUCKET}" \
+    --prefix "${BACKUP_PREFIX%/}/${HOSTNAME_TAG}/" \
+    --query 'Contents[].{Key:Key,LastModified:LastModified}' \
+    --output text 2>/dev/null \
+  | while read -r okey olast; do
+      [ -z "${okey:-}" ] && continue
+      o_epoch="$(date -u -d "${olast}" +%s)"
+      if [ "${o_epoch}" -lt "${cutoff_epoch}" ]; then
+        echo "[funkwhale-backup] pruning ${okey}"
+        aws --endpoint-url "${AWS_S3_ENDPOINT_URL}" \
+            s3 rm "s3://${BACKUP_BUCKET}/${okey}"
+      fi
+    done
+
+echo "[funkwhale-backup] done"
