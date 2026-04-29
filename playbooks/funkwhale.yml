@@ -70,6 +70,8 @@
     funkwhale_proxy_media: false
     funkwhale_aws_querystring_auth: true
 
-    # Optional add-ons live in their own PRs:
-    #   feat/funkwhale-anubis  — funkwhale_with_anubis: true
-    #   feat/funkwhale-backup  — funkwhale_backup_enabled: true
+    # Anti-bot (DMCA-bot deterrent). Off by default; flip when you're
+    # ready to test that Subsonic apps and federation still behave.
+    funkwhale_with_anubis: false
+
+    # Backup add-on still lives in feat/funkwhale-backup.

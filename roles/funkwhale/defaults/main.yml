@@ -90,6 +90,15 @@ funkwhale_aws_s3_custom_domain: ""
 funkwhale_email_config: "consolemail://"
 funkwhale_default_from_email: "Funkwhale <noreply@{{ funkwhale_hostname }}>"
 
-# ---- optional add-ons (toggled by their own PRs) ----
-# - Bot protection (Anubis) is added by the feat/funkwhale-anubis PR.
-# - Nightly backups to S3 are added by the feat/funkwhale-backup PR.
+# ---- bot protection (TecharoHQ Anubis) ----
+# Off by default. Flip to true and it slots in front of the front
+# container, with a policy that bypasses /api, /federation, /rest,
+# /.well-known, /media and /staticfiles so Subsonic apps and federation
+# stay functional.
+funkwhale_with_anubis: false
+funkwhale_anubis_image: "ghcr.io/techarohq/anubis:latest"
+funkwhale_anubis_difficulty: "4"
+funkwhale_anubis_og_passthrough: "true"
+funkwhale_anubis_og_expiry_time: "24h"
+
+# ---- backups (added by feat/funkwhale-backup) ----

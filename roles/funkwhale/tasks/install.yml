@@ -43,6 +43,16 @@
     mode: "0600"
   notify: recreate funkwhale stack
 
+- name: Drop Anubis bot policy when enabled
+  copy:
+    src: botPolicy.yaml
+    dest: "{{ funkwhale_install_path }}/botPolicy.yaml"
+    owner: "{{ funkwhale_user }}"
+    group: "{{ funkwhale_user }}"
+    mode: "0644"
+  when: funkwhale_with_anubis | bool
+  notify: Recreate funkwhale stack
+
 - name: Pull funkwhale container images
   command:
     cmd: docker compose pull

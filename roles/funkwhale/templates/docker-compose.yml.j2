@@ -76,5 +76,38 @@ services:
       - '${MUSIC_DIRECTORY_SERVE_PATH-/srv/funkwhale/data/music}:${MUSIC_DIRECTORY_PATH-/music}:ro'
       - '${MEDIA_ROOT}:${MEDIA_ROOT}:ro'
       - '${STATIC_ROOT}:/usr/share/nginx/html/staticfiles:ro'
+{% if not funkwhale_with_anubis %}
     ports:
       - '{{ funkwhale_api_ip }}:{{ funkwhale_api_port }}:8080'
+{% endif %}
+
+{% if funkwhale_with_anubis %}
+  # Bot protection — Anubis sits between the host nginx and the front
+  # container. Bypass rules in botPolicy.yaml keep API/federation/Subsonic
+  # paths unchallenged so non-browser clients keep working.
+  anubis:
+    image: {{ funkwhale_anubis_image }}
+    depends_on:
+      - front
+    environment:
+      BIND: ':80'
+      DIFFICULTY: '{{ funkwhale_anubis_difficulty }}'
+      METRICS_BIND: ':9090'
+      SERVE_ROBOTS_TXT: 'true'
+      TARGET: 'http://front:8080'
+      POLICY_FNAME: '/data/cfg/botPolicy.yaml'
+      OG_PASSTHROUGH: '{{ funkwhale_anubis_og_passthrough }}'
+      OG_EXPIRY_TIME: '{{ funkwhale_anubis_og_expiry_time }}'
+      REDIRECT_DOMAINS: '{{ funkwhale_hostname }}'
+      USE_REMOTE_ADDRESS: 'true'
+    healthcheck:
+      test: ['CMD', 'anubis', '--healthcheck']
+      interval: 5s
+      timeout: 30s
+      retries: 5
+      start_period: 500ms
+    volumes:
+      - './botPolicy.yaml:/data/cfg/botPolicy.yaml:ro'
+    ports:
+      - '{{ funkwhale_api_ip }}:{{ funkwhale_api_port }}:80'
+{% endif %}

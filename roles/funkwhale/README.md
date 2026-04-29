@@ -17,11 +17,24 @@ The role does **not** install Docker, nginx or Let's Encrypt — those
 come from `roles/docker`, `roles/nginx` and `roles/certbot`. See
 `playbooks/funkwhale.yml` for the wiring.
 
-Two optional add-ons live in follow-up PRs and are intentionally
-**not** part of this core role:
+One optional add-on lives in a follow-up PR:
 
-- **Bot protection (Anubis)** — added by `feat/funkwhale-anubis`.
 - **Nightly pg_dump backups to S3** — added by `feat/funkwhale-backup`.
+
+## Bot protection (Anubis)
+
+Set `funkwhale_with_anubis: true` to drop
+[Anubis](https://anubis.techaro.lol) in front of the `front`
+container. The role copies the upstream Funkwhale `botPolicy.yaml`
+into `/srv/funkwhale/`, which bypasses `/api`, `/federation`,
+`/rest`, `/.well-known`, `/media` and `/staticfiles` so Subsonic
+clients, federating pods and ActivityPub well-knowns are not
+challenged.
+
+When enabled the host nginx still proxies to
+`{{ funkwhale_api_ip }}:{{ funkwhale_api_port }}` — Anubis takes
+that port instead of the front container, and forwards to
+`http://front:8080` internally.
 
 ## Required variables (override via vault)
 
@@ -50,6 +63,8 @@ The role's `assert.yml` will fail loudly if you leave the placeholder
 | `funkwhale_aws_s3_endpoint_url` | `https://gateway.storjshare.io` | Storj global gateway. |
 | `funkwhale_proxy_media` | `false` | Direct streaming from Storj. |
 | `funkwhale_aws_querystring_auth` | `true` | Sign URLs (paired with `proxy_media=false`). |
+| `funkwhale_with_anubis` | `false` | Set to `true` to enable bot challenge. |
+| `funkwhale_anubis_difficulty` | `4` | PoW difficulty. |
 
 ## Storj setup checklist
 
@@ -82,8 +97,9 @@ preferences.
 
 ## Operational notes
 
-- The `front` container is bound to `127.0.0.1:5000`. Nothing
-  Funkwhale-related is exposed publicly except via nginx on 443.
+- The `front` container is bound to `127.0.0.1:5000` (or to Anubis
+  when `funkwhale_with_anubis=true`). Nothing Funkwhale-related is
+  exposed publicly except via nginx on 443.
 - Restart the stack with `docker compose restart` from
   `/srv/funkwhale`. Re-running the playbook is idempotent and will
   re-render configs + recreate containers if any template changed.
