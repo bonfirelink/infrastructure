@@ -9,3 +9,6 @@ sandbox.bonfire.link
 
 [streamingservers:vars]
 tv_fqdn=tv.bonfire.link
+
+[funkwhaleservers]
+music.bonfire.link

@@ -1,0 +1,18 @@
+---
+dependencies: []
+# Soft dependencies (must run earlier in the playbook, not enforced here
+# so the role stays composable):
+#   - common
+#   - certbot   (for /etc/letsencrypt/live/<host>/{fullchain,privkey}.pem)
+#   - nginx     (installs nginx + base config — this role drops a vhost)
+#   - docker    (installs docker engine + compose plugin)
+galaxy_info:
+  author: bonfire.link
+  description: Funkwhale (federated audio platform) deployed via docker-compose.
+  license: AGPL-3.0-or-later
+  min_ansible_version: "2.10"
+  platforms:
+    - name: Debian
+      versions: [bullseye, bookworm]
+    - name: Ubuntu
+      versions: [focal, jammy, noble]

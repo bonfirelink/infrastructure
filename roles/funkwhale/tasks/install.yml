@@ -1,0 +1,60 @@
+---
+# Project layout, env file, compose file, optional Anubis policy.
+
+- name: Create funkwhale system user
+  user:
+    name: "{{ funkwhale_user }}"
+    system: true
+    shell: /bin/bash
+    home: "{{ funkwhale_install_path }}"
+    create_home: true
+    state: present
+
+- name: Ensure funkwhale directories exist
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ funkwhale_user }}"
+    group: "{{ funkwhale_user }}"
+    mode: "0755"
+  loop:
+    - "{{ funkwhale_install_path }}"
+    - "{{ funkwhale_install_path }}/nginx"
+    - "{{ funkwhale_data_path }}"
+    - "{{ funkwhale_media_root }}"
+    - "{{ funkwhale_static_root }}"
+    - "{{ funkwhale_music_directory_path }}"
+
+- name: Render docker-compose.yml
+  template:
+    src: docker-compose.yml.j2
+    dest: "{{ funkwhale_install_path }}/docker-compose.yml"
+    owner: "{{ funkwhale_user }}"
+    group: "{{ funkwhale_user }}"
+    mode: "0644"
+  notify: recreate funkwhale stack
+
+- name: Render funkwhale .env (vaulted secrets land here, mode 0600)
+  template:
+    src: env.j2
+    dest: "{{ funkwhale_install_path }}/.env"
+    owner: "{{ funkwhale_user }}"
+    group: "{{ funkwhale_user }}"
+    mode: "0600"
+  notify: recreate funkwhale stack
+
+- name: Drop Anubis bot policy when enabled
+  copy:
+    src: botPolicy.yaml
+    dest: "{{ funkwhale_install_path }}/botPolicy.yaml"
+    owner: "{{ funkwhale_user }}"
+    group: "{{ funkwhale_user }}"
+    mode: "0644"
+  when: funkwhale_with_anubis | bool
+  notify: Recreate funkwhale stack
+
+- name: Pull funkwhale container images
+  command:
+    cmd: docker compose pull
+    chdir: "{{ funkwhale_install_path }}"
+  changed_when: false

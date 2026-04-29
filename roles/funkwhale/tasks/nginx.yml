@@ -1,0 +1,31 @@
+---
+# Host nginx vhost. The base nginx role (roles/nginx) installs nginx
+# and writes /etc/nginx/nginx.conf; here we drop a vhost and a small
+# http-context include for the websocket map directive.
+
+- name: Install funkwhale_proxy.conf (shared proxy headers)
+  template:
+    src: funkwhale_proxy.conf.j2
+    dest: /etc/nginx/funkwhale_proxy.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload nginx
+
+- name: Install websocket map directive (http-context include)
+  template:
+    src: funkwhale-map.conf.j2
+    dest: /etc/nginx/conf.d/funkwhale-map.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload nginx
+
+- name: Install funkwhale vhost
+  template:
+    src: funkwhale.vhost.j2
+    dest: "/etc/nginx/sites-enabled/{{ funkwhale_hostname }}.conf"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: reload nginx
