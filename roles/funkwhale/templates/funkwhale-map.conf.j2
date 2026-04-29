@@ -1,0 +1,6 @@
+# Managed by Ansible — needed by Funkwhale's websocket proxy.
+# Kept in conf.d/ so it lives in the http context.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}

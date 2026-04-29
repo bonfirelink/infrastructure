@@ -1,0 +1,19 @@
+---
+# Funkwhale role entry point.
+# Sub-tasks are split so individual phases can be re-run with --tags.
+
+- name: Validate funkwhale variables and secrets
+  import_tasks: assert.yml
+  tags: [funkwhale, always]
+
+- name: Install funkwhale stack (compose, env, images)
+  import_tasks: install.yml
+  tags: [funkwhale, install]
+
+- name: Configure host nginx vhost for funkwhale
+  import_tasks: nginx.yml
+  tags: [funkwhale, nginx]
+
+- name: Bootstrap funkwhale (db, migrate, bring stack up)
+  import_tasks: bootstrap.yml
+  tags: [funkwhale, bootstrap]

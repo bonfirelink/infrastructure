@@ -12,3 +12,6 @@ local
 
 [logservers:children]
 local
+
+[funkwhaleservers:children]
+local
